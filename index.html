@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>4 gewinnt online</title>
+<meta name="claude:search" content="Vier gewinnt (Connect Four) als Zwei-Spieler-Webspiel. Ein Spieler erstellt einen Raum mit Code, der andere tritt per Code oder Link bei, dann wirft man abwechselnd Steine ein. Buntes Spielbrett in Blau mit roten und gelben Steinen; auch Solo-Modus gegen den Computer.">
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8;
+    --board:#1d4ed8; --board2:#1e40af; --red:#ef4444; --yel:#facc15; --hole:#0f172a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{display:flex;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .wrap{width:100%;max-width:520px}
+  h1{margin:4px 0 14px;font-size:1.6rem;text-align:center;letter-spacing:.5px}
+  .card{background:var(--card);border-radius:16px;padding:18px;margin-bottom:14px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+  input[type=text]{width:100%;font-size:1.1rem;padding:12px;border-radius:10px;border:2px solid #334155;background:#0f172a;color:var(--text)}
+  input[type=text]:focus{outline:none;border-color:#60a5fa}
+  .code-in{text-transform:uppercase;letter-spacing:6px;text-align:center;font-weight:700}
+  button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;cursor:pointer;background:#3b82f6;color:#fff;width:100%}
+  button:hover{filter:brightness(1.1)} button:active{transform:scale(.98)}
+  button.sec{background:#334155}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;margin-top:12px}
+  .hint{color:var(--muted);font-size:.85rem;margin:10px 0 0;text-align:center}
+  .err{color:#fca5a5;text-align:center;margin-top:10px;min-height:1.2em}
+  .hidden{display:none!important}
+  .bigcode{font-size:2.4rem;font-weight:800;letter-spacing:10px;text-align:center;margin:6px 0 4px;color:var(--yel)}
+  /* game */
+  .bar{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .pl{flex:1;padding:8px 10px;border-radius:12px;background:var(--card);border:3px solid transparent;display:flex;align-items:center;gap:8px;min-width:0}
+  .pl .dot{width:22px;height:22px;border-radius:50%;flex:none}
+  .pl .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .pl .sc{margin-left:auto;font-size:1.3rem;font-weight:800}
+  .pl.act{border-color:#fff}
+  .status{text-align:center;font-size:1.15rem;font-weight:700;margin:6px 0 12px;min-height:1.6em}
+  .board{position:relative;background:var(--board);border-radius:14px;padding:8px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;
+         box-shadow:0 6px 0 var(--board2),0 14px 30px rgba(0,0,0,.4);touch-action:manipulation;user-select:none}
+  .cell{aspect-ratio:1;border-radius:50%;background:var(--hole);position:relative;overflow:hidden;cursor:pointer;box-shadow:inset 0 3px 6px rgba(0,0,0,.6)}
+  .cell.colhover{background:#1e3a8a}
+  .disc{position:absolute;inset:0;border-radius:50%}
+  .disc.p1{background:radial-gradient(circle at 35% 30%,#fca5a5,var(--red) 55%,#b91c1c)}
+  .disc.p2{background:radial-gradient(circle at 35% 30%,#fef08a,var(--yel) 55%,#ca8a04)}
+  .disc.drop{animation:drop .45s cubic-bezier(.35,0,.7,1) both}
+  @keyframes drop{from{transform:translateY(var(--from))}to{transform:translateY(0)}}
+  .cell.win .disc{animation:pulse .7s ease-in-out infinite alternate;box-shadow:0 0 0 4px #fff}
+  @keyframes pulse{to{transform:scale(.8)}}
+  .after{display:flex;gap:10px;margin-top:14px}
+  .small{font-size:.8rem;color:var(--muted);text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔴 4 gewinnt 🟡</h1>
+
+  <!-- Lobby -->
+  <div id="lobby">
+    <div class="card">
+      <label for="name">Dein Name</label>
+      <input id="name" type="text" maxlength="14" placeholder="z. B. Papa" autocomplete="off">
+    </div>
+    <div class="card">
+      <button id="btnHost">Neues Spiel erstellen</button>
+      <p class="hint">Du bekommst einen Code, den du deiner Tochter schickst.</p>
+    </div>
+    <div class="card">
+      <label for="code">Oder einem Spiel beitreten</label>
+      <input id="code" class="code-in" type="text" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <div class="row"><button id="btnJoin" class="sec">Beitreten</button></div>
+    </div>
+    <div class="card">
+      <button id="btnSolo" class="sec">Allein gegen den Computer</button>
+    </div>
+    <div id="lobbyErr" class="err"></div>
+  </div>
+
+  <!-- Warteraum -->
+  <div id="wait" class="hidden">
+    <div class="card">
+      <div class="hint" style="margin:0">Dein Spielcode</div>
+      <div id="bigcode" class="bigcode">----</div>
+      <p class="hint">Warte auf Mitspieler …</p>
+      <div class="row"><button id="btnCopy">Einladungslink kopieren</button></div>
+      <div class="row"><button id="btnCancel" class="sec">Abbrechen</button></div>
+      <div id="copyOut" class="small"></div>
+    </div>
+  </div>
+
+  <!-- Spiel -->
+  <div id="game" class="hidden">
+    <div class="bar">
+      <div class="pl" id="pl1"><span class="dot" style="background:var(--red)"></span><span class="nm" id="nm1"></span><span class="sc" id="sc1">0</span></div>
+      <div class="pl" id="pl2"><span class="dot" style="background:var(--yel)"></span><span class="nm" id="nm2"></span><span class="sc" id="sc2">0</span></div>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="board" id="board"></div>
+    <div class="after">
+      <button id="btnRematch" class="hidden">Nochmal spielen</button>
+      <button id="btnLeave" class="sec">Beenden</button>
+    </div>
+    <div class="small" id="gameInfo"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+  const COLS=7, ROWS=6, PREFIX='vg4-raum-';
+  const $=id=>document.getElementById(id);
+  const show=v=>{['lobby','wait','game'].forEach(k=>$(k).classList.toggle('hidden',k!==v))};
+
+  // ---------- Spiellogik ----------
+  function newState(names,scores,start){
+    return {board:Array(COLS*ROWS).fill(0),turn:start||1,winner:0,line:[],last:-1,names:names,scores:scores,start:start||1};
+  }
+  function dropRow(board,col){ for(let r=ROWS-1;r>=0;r--) if(!board[r*COLS+col]) return r; return -1; }
+  function findLine(board,idx,p){
+    const r0=Math.floor(idx/COLS), c0=idx%COLS;
+    for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+      const cells=[idx];
+      for(const s of [1,-1]){
+        let r=r0+dr*s,c=c0+dc*s;
+        while(r>=0&&r<ROWS&&c>=0&&c<COLS&&board[r*COLS+c]===p){cells.push(r*COLS+c);r+=dr*s;c+=dc*s;}
+      }
+      if(cells.length>=4) return cells;
+    }
+    return null;
+  }
+  function applyMove(st,col,p){
+    if(st.winner||st.turn!==p||col<0||col>=COLS) return null;
+    const r=dropRow(st.board,col); if(r<0) return null;
+    const n=JSON.parse(JSON.stringify(st)); const idx=r*COLS+col;
+    n.board[idx]=p; n.last=idx;
+    const line=findLine(n.board,idx,p);
+    if(line){n.winner=p;n.line=line;n.scores[p-1]++;}
+    else if(n.board.every(x=>x)){n.winner=3;}
+    else n.turn=p===1?2:1;
+    return n;
+  }
+
+  // ---------- Einfache KI (Minimax) ----------
+  function aiMove(st){
+    const me=2, opp=1, order=[3,2,4,1,5,0,6];
+    function score(b){
+      let s=0;
+      const lines=[];
+      for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+        const er=r+dr*3,ec=c+dc*3; if(er<0||er>=ROWS||ec<0||ec>=COLS) continue;
+        let m=0,o=0; for(let k=0;k<4;k++){const v=b[(r+dr*k)*COLS+c+dc*k]; if(v===me)m++; else if(v===opp)o++;}
+        if(m&&o) continue; if(m===3)s+=5; else if(m===2)s+=2; if(o===3)s-=6; else if(o===2)s-=2;
+      }
+      for(let r=0;r<ROWS;r++) if(b[r*COLS+3]===me) s+=3;
+      return s;
+    }
+    function search(b,depth,alpha,beta,p){
+      let moves=order.filter(c=>b[c]===0);
+      if(!moves.length||depth===0) return [score(b),-1];
+      let best=p===me?-1e9:1e9,bc=moves[0];
+      for(const c of moves){
+        const r=dropRow(b,c); const idx=r*COLS+c; b[idx]=p;
+        let val;
+        if(findLine(b,idx,p)) val=(p===me?1:-1)*(1000+depth);
+        else val=search(b,depth-1,alpha,beta,p===me?opp:me)[0];
+        b[idx]=0;
+        if(p===me){ if(val>best){best=val;bc=c;} alpha=Math.max(alpha,best); }
+        else { if(val<best){best=val;bc=c;} beta=Math.min(beta,best); }
+        if(alpha>=beta) break;
+      }
+      return [best,bc];
+    }
+    return search(st.board.slice(),5,-1e9,1e9,me)[1];
+  }
+
+  // ---------- Zustand ----------
+  let mode=null;       // 'host' | 'guest' | 'solo'
+  let me=1;            // mein Spieler (1=rot, 2=gelb)
+  let st=null;         // aktueller Spielzustand
+  let peer=null, conn=null, code='';
+  let myName='';
+  let animIdx=-1;      // Zelle mit Einwurf-Animation
+  let aiTimer=null;
+
+  const saved=(()=>{try{return localStorage.getItem('vg4name')||''}catch(e){return ''}})();
+  $('name').value=saved;
+  function getName(){
+    const n=$('name').value.trim()||'Spieler';
+    try{localStorage.setItem('vg4name',$('name').value.trim())}catch(e){}
+    return n;
+  }
+  function err(t){$('lobbyErr').textContent=t||''}
+  function genCode(){
+    const a='ABCDEFGHJKLMNPQRSTUVWXYZ'; let s='';
+    for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)];
+    return s;
+  }
+
+  // ---------- Rendering ----------
+  const boardEl=$('board'), cells=[];
+  for(let i=0;i<COLS*ROWS;i++){
+    const c=document.createElement('div'); c.className='cell'; c.dataset.i=i;
+    c.addEventListener('click',()=>onColumn(i%COLS));
+    c.addEventListener('mouseenter',()=>hoverCol(i%COLS,true));
+    c.addEventListener('mouseleave',()=>hoverCol(i%COLS,false));
+    boardEl.appendChild(c); cells.push(c);
+  }
+  function hoverCol(col,on){
+    for(let r=0;r<ROWS;r++) cells[r*COLS+col].classList.toggle('colhover',on&&canMove());
+  }
+  function canMove(){ return st && !st.winner && st.turn===me && (mode!=='host'||conn&&conn.open) ; }
+
+  function render(){
+    if(!st) return;
+    for(let i=0;i<cells.length;i++){
+      const c=cells[i], v=st.board[i];
+      let d=c.firstChild;
+      if(!v){ if(d) c.removeChild(d); c.classList.remove('win'); continue; }
+      if(!d){d=document.createElement('div'); c.appendChild(d);}
+      d.className='disc p'+v;
+      if(i===animIdx){ d.style.setProperty('--from',(-(Math.floor(i/COLS)+1)*108)+'%'); d.classList.add('drop'); }
+      c.classList.toggle('win',st.line.includes(i));
+    }
+    animIdx=-1;
+    $('nm1').textContent=st.names[0]||'…'; $('nm2').textContent=st.names[1]||'…';
+    $('sc1').textContent=st.scores[0]; $('sc2').textContent=st.scores[1];
+    $('pl1').classList.toggle('act',!st.winner&&st.turn===1);
+    $('pl2').classList.toggle('act',!st.winner&&st.turn===2);
+    const s=$('status');
+    if(st.winner===3) s.textContent='Unentschieden!';
+    else if(st.winner) s.textContent=(st.winner===me?'🎉 Du hast gewonnen!':(mode==='solo'?'Der Computer gewinnt':'😮 '+st.names[st.winner-1]+' gewinnt'));
+    else if(mode==='host'&&!(conn&&conn.open)) s.textContent='Mitspieler ist weg … warte auf Rückkehr';
+    else s.textContent=st.turn===me?'Du bist dran!':(mode==='solo'?'Computer denkt …':st.names[st.turn-1]+' ist dran …');
+    const over=!!st.winner;
+    const rb=$('btnRematch'); rb.classList.toggle('hidden',!over);
+    $('gameInfo').textContent=mode==='solo'?'':'Spielcode: '+code;
+  }
+
+  // ---------- Züge ----------
+  function onColumn(col){
+    if(!canMove()) return;
+    if(mode==='guest'){ if(conn&&conn.open) conn.send({t:'move',col}); return; }
+    doMove(col,me);
+  }
+  function doMove(col,p){
+    const n=applyMove(st,col,p); if(!n) return;
+    animIdx=n.last; st=n; render();
+    if(mode==='host'&&conn&&conn.open) conn.send({t:'state',st,anim:n.last});
+    if(mode==='solo'&&!st.winner&&st.turn===2){
+      aiTimer=setTimeout(()=>{ if(mode==='solo'&&st&&!st.winner&&st.turn===2) doMove(aiMove(st),2); },650);
+    }
+  }
+  function rematch(){
+    if(mode==='guest'){ if(conn&&conn.open) conn.send({t:'rematch'}); return; }
+    const next=st.start===1?2:1;
+    st=newState(st.names,st.scores,next); render();
+    if(mode==='host'&&conn&&conn.open) conn.send({t:'state',st,anim:-1});
+    if(mode==='solo'&&st.turn===2) aiTimer=setTimeout(()=>doMove(aiMove(st),2),650);
+  }
+  $('btnRematch').onclick=rematch;
+
+  // ---------- Verbindung ----------
+  function cleanup(){
+    clearTimeout(aiTimer);
+    try{conn&&conn.close()}catch(e){}
+    try{peer&&peer.destroy()}catch(e){}
+    conn=null;peer=null;st=null;mode=null;
+  }
+  function backToLobby(msg){ cleanup(); show('lobby'); err(msg||''); history.replaceState(null,'',location.pathname); }
+  $('btnLeave').onclick=()=>backToLobby();
+  $('btnCancel').onclick=()=>backToLobby();
+
+  function startHost(attempt){
+    attempt=attempt||0;
+    code=genCode();
+    const p=new Peer(PREFIX+code);
+    peer=p;
+    p.on('open',()=>{
+      $('bigcode').textContent=code; $('copyOut').textContent=''; show('wait');
+    });
+    p.on('connection',c=>{
+      if(conn&&conn.open){ c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),300)}); return; }
+      conn=c;
+      c.on('data',m=>hostGot(m));
+      c.on('close',()=>{ if(conn===c){ if(mode==='host'&&st) render(); } });
+      c.on('error',()=>{});
+    });
+    p.on('error',e=>{
+      if(e.type==='unavailable-id'&&attempt<5){ try{p.destroy()}catch(_){} startHost(attempt+1); return; }
+      if(mode==='host') backToLobby('Verbindung zum Vermittlungsserver fehlgeschlagen ('+e.type+'). Bitte nochmal versuchen.');
+    });
+  }
+  function hostGot(m){
+    if(!m||typeof m!=='object') return;
+    if(m.t==='hello'){
+      const gname=String(m.name||'Mitspieler').slice(0,14);
+      if(!st||st.names[1]!==gname||!st.board.some(x=>x)){
+        // neues Spiel oder Rückkehr
+      }
+      if(!st){
+        st=newState([myName,gname],[0,0],1);
+        mode='host'; me=1; show('game');
+      } else { st.names[1]=gname; }
+      render();
+      conn.send({t:'state',st,anim:-1});
+    } else if(m.t==='move'&&st){
+      doMove(Number(m.col),2);
+    } else if(m.t==='rematch'&&st&&st.winner){
+      rematch();
+    }
+  }
+
+  $('btnHost').onclick=()=>{
+    err(''); myName=getName(); mode='host'; me=1; st=null;
+    startHost(0);
+  };
+
+  function startJoin(c){
+    err(''); myName=getName(); code=c.toUpperCase(); mode='guest'; me=2;
+    $('btnJoin').disabled=true;
+    const p=new Peer(); peer=p;
+    let done=false;
+    const fail=msg=>{ if(done) return; done=true; $('btnJoin').disabled=false; backToLobby(msg); };
+    const to=setTimeout(()=>fail('Keine Verbindung möglich. Stimmt der Code?'),15000);
+    p.on('open',()=>{
+      conn=p.connect(PREFIX+code,{reliable:true});
+      conn.on('open',()=>{ conn.send({t:'hello',name:myName}); });
+      conn.on('data',m=>{
+        if(!m||typeof m!=='object') return;
+        if(m.t==='full'){ clearTimeout(to); fail('Dieses Spiel ist schon voll.'); return; }
+        if(m.t==='state'){
+          if(!done){done=true;clearTimeout(to);$('btnJoin').disabled=false;show('game');}
+          animIdx=m.anim; st=m.st; render();
+        }
+      });
+      conn.on('close',()=>{ if(mode==='guest') backToLobby('Verbindung beendet.'); });
+      conn.on('error',()=>{});
+    });
+    p.on('error',e=>{
+      clearTimeout(to);
+      if(e.type==='peer-unavailable') fail('Kein Spiel mit diesem Code gefunden.');
+      else fail('Verbindungsfehler ('+e.type+').');
+    });
+  }
+  $('btnJoin').onclick=()=>{
+    const c=$('code').value.trim();
+    if(c.length!==4){ err('Bitte den 4-stelligen Code eingeben.'); return; }
+    startJoin(c);
+  };
+  $('code').addEventListener('keydown',e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+
+  $('btnSolo').onclick=()=>{
+    err(''); myName=getName(); mode='solo'; me=1; code='';
+    st=newState([myName,'Computer'],[0,0],1); show('game'); render();
+  };
+
+  $('btnCopy').onclick=async()=>{
+    const url=location.origin+location.pathname+'?raum='+code;
+    const out=$('copyOut');
+    try{ await navigator.clipboard.writeText(url); out.textContent='Link kopiert – jetzt per WhatsApp schicken!'; }
+    catch(e){ out.textContent=url; }
+  };
+
+  // Auto-Beitritt per Link ?raum=CODE
+  try{
+    const q=new URLSearchParams(location.search).get('raum');
+    if(q&&/^[A-Za-z]{4}$/.test(q)){ $('code').value=q.toUpperCase(); if(saved) startJoin(q); else err('Gib deinen Namen ein und tippe auf „Beitreten“.'); }
+  }catch(e){}
+
+  // Zum Testen
+  window.__vg4={applyMove,newState,aiMove,findLine};
+})();
+</script>
+</body>
+</html>
