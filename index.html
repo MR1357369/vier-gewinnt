@@ -50,6 +50,37 @@
   @keyframes pulse{to{transform:scale(.8)}}
   .after{display:flex;gap:10px;margin-top:14px}
   .small{font-size:.8rem;color:var(--muted);text-align:center;margin-top:10px}
+  input[type=number]{width:100%;font-size:1.1rem;padding:12px;border-radius:10px;border:2px solid #334155;background:#0f172a;color:var(--text)}
+  input[type=number]:focus{outline:none;border-color:#60a5fa}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{width:auto;padding:7px 12px;border-radius:999px;background:#334155;font-size:.9rem;font-weight:500}
+  .chip.on{background:#3b82f6}
+  .tm{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.05rem;background:#0f172a;border-radius:8px;padding:2px 8px;margin-left:auto}
+  .tm.low{color:#fca5a5}
+  .pl .sc{margin-left:8px}
+  .pl .tm+.sc{margin-left:8px}
+  .pl .nm{flex:1}
+  .chat{margin-top:16px;background:var(--card);border-radius:14px;padding:10px}
+  .chatlog{height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:2px 2px 8px}
+  .msg{max-width:85%;padding:6px 10px;border-radius:12px;font-size:.95rem;word-wrap:break-word;overflow-wrap:anywhere}
+  .msg.me{align-self:flex-end;background:#2563eb}
+  .msg.other{align-self:flex-start;background:#334155}
+  .msg b{display:block;font-size:.7rem;color:#cbd5e1;font-weight:600}
+  .quick{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch}
+  .quick .chip{flex:none;white-space:nowrap}
+  .chatrow{display:flex;gap:8px}
+  .chatrow input{flex:1;min-width:0;font-size:1rem;padding:10px}
+  .chatrow button{width:auto;padding:10px 16px}
+  @media (max-width:480px){
+    .pl{flex-wrap:wrap;row-gap:4px}
+    .pl .nm{flex:1 1 0}
+    .pl .sc{order:2;margin-left:auto}
+    .pl .tm{order:3;flex:1 0 100%;margin-left:0;text-align:center}
+  }
+  #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#fff;color:#0f172a;padding:10px 16px;border-radius:14px;font-weight:600;
+         box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:90%;z-index:10;opacity:0;pointer-events:none;transition:opacity .25s}
+  #toast.on{opacity:1}
 </style>
 </head>
 <body>
@@ -61,6 +92,21 @@
     <div class="card">
       <label for="name">Dein Name</label>
       <input id="name" type="text" maxlength="14" placeholder="z. B. Papa" autocomplete="off">
+    </div>
+    <div class="card">
+      <label>Bedenkzeit pro Spieler (wie beim Schach)</label>
+      <div class="chips" id="clockChips">
+        <button class="chip" data-m="0">Aus</button>
+        <button class="chip" data-m="1">1 Min</button>
+        <button class="chip" data-m="3">3 Min</button>
+        <button class="chip" data-m="5">5 Min</button>
+        <button class="chip" data-m="10">10 Min</button>
+      </div>
+      <div class="two">
+        <div><label for="cmin">Minuten</label><input id="cmin" type="number" min="0" max="120" step="0.5" value="5" inputmode="decimal"></div>
+        <div><label for="cinc">+ Sekunden pro Zug</label><input id="cinc" type="number" min="0" max="60" step="1" value="0" inputmode="numeric"></div>
+      </div>
+      <p class="hint">0 Minuten = ohne Uhr. Gilt für Spiele, die du erstellst.</p>
     </div>
     <div class="card">
       <button id="btnHost">Neues Spiel erstellen</button>
@@ -82,6 +128,7 @@
     <div class="card">
       <div class="hint" style="margin:0">Dein Spielcode</div>
       <div id="bigcode" class="bigcode">----</div>
+      <p class="hint" id="waitClock"></p>
       <p class="hint">Warte auf Mitspieler …</p>
       <div class="row"><button id="btnCopy">Einladungslink kopieren</button></div>
       <div class="row"><button id="btnCancel" class="sec">Abbrechen</button></div>
@@ -92,8 +139,8 @@
   <!-- Spiel -->
   <div id="game" class="hidden">
     <div class="bar">
-      <div class="pl" id="pl1"><span class="dot" style="background:var(--red)"></span><span class="nm" id="nm1"></span><span class="sc" id="sc1">0</span></div>
-      <div class="pl" id="pl2"><span class="dot" style="background:var(--yel)"></span><span class="nm" id="nm2"></span><span class="sc" id="sc2">0</span></div>
+      <div class="pl" id="pl1"><span class="dot" style="background:var(--red)"></span><span class="nm" id="nm1"></span><span class="tm hidden" id="tm1"></span><span class="sc" id="sc1">0</span></div>
+      <div class="pl" id="pl2"><span class="dot" style="background:var(--yel)"></span><span class="nm" id="nm2"></span><span class="tm hidden" id="tm2"></span><span class="sc" id="sc2">0</span></div>
     </div>
     <div class="status" id="status"></div>
     <div class="board" id="board"></div>
@@ -102,7 +149,16 @@
       <button id="btnLeave" class="sec">Beenden</button>
     </div>
     <div class="small" id="gameInfo"></div>
+    <div class="chat" id="chat">
+      <div class="chatlog" id="chatlog"></div>
+      <div class="quick" id="quick"></div>
+      <div class="chatrow">
+        <input id="chatin" type="text" maxlength="200" placeholder="Nachricht schreiben …" autocomplete="off" enterkeyhint="send">
+        <button id="chatsend">Senden</button>
+      </div>
+    </div>
   </div>
+  <div id="toast"></div>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -113,8 +169,9 @@
   const show=v=>{['lobby','wait','game'].forEach(k=>$(k).classList.toggle('hidden',k!==v))};
 
   // ---------- Spiellogik ----------
-  function newState(names,scores,start){
-    return {board:Array(COLS*ROWS).fill(0),turn:start||1,winner:0,line:[],last:-1,names:names,scores:scores,start:start||1};
+  function newState(names,scores,start,clock){
+    return {board:Array(COLS*ROWS).fill(0),turn:start||1,winner:0,line:[],last:-1,names:names,scores:scores,start:start||1,
+            clock:clock||null,times:clock?[clock.base,clock.base]:null,reason:''};
   }
   function dropRow(board,col){ for(let r=ROWS-1;r>=0;r--) if(!board[r*COLS+col]) return r; return -1; }
   function findLine(board,idx,p){
@@ -137,7 +194,7 @@
     const line=findLine(n.board,idx,p);
     if(line){n.winner=p;n.line=line;n.scores[p-1]++;}
     else if(n.board.every(x=>x)){n.winner=3;}
-    else n.turn=p===1?2:1;
+    else { n.turn=p===1?2:1; if(n.clock) n.times[p-1]+=n.clock.inc*1000; }
     return n;
   }
 
@@ -182,6 +239,68 @@
   let myName='';
   let animIdx=-1;      // Zelle mit Einwurf-Animation
   let aiTimer=null;
+  let myClock=null;    // vom Host gewählte Bedenkzeit {base(ms), inc(s)} oder null
+
+  function getClock(){
+    const m=parseFloat($('cmin').value)||0, inc=Math.max(0,Math.min(60,parseInt($('cinc').value)||0));
+    if(m<=0) return null;
+    return {base:Math.round(Math.min(m,120)*60000),inc:inc};
+  }
+  function clockText(c){ if(!c) return 'Ohne Uhr'; const m=c.base/60000; return 'Bedenkzeit: '+(Number.isInteger(m)?m:m.toFixed(1).replace('.',','))+' Min'+(c.inc?' + '+c.inc+' Sek/Zug':''); }
+  document.querySelectorAll('#clockChips .chip').forEach(b=>b.addEventListener('click',()=>{ $('cmin').value=b.dataset.m; markChips(); }));
+  function markChips(){ document.querySelectorAll('#clockChips .chip').forEach(b=>b.classList.toggle('on',parseFloat($('cmin').value)===parseFloat(b.dataset.m))); }
+  $('cmin').addEventListener('input',markChips); markChips();
+
+  function fmt(ms){
+    ms=Math.max(0,ms);
+    if(ms<10000) return '0:0'+(ms/1000).toFixed(1);
+    const s=Math.ceil(ms/1000), m=Math.floor(s/60), r=s%60;
+    return m+':'+(r<10?'0':'')+r;
+  }
+  function renderClocks(){
+    for(const p of [1,2]){
+      const el=$('tm'+p), on=!!(st&&st.clock);
+      el.classList.toggle('hidden',!on);
+      if(!on) continue;
+      el.textContent=fmt(st.times[p-1]);
+      el.classList.toggle('low',st.times[p-1]<10000);
+    }
+  }
+  let lastTick=Date.now();
+  setInterval(()=>{
+    const now=Date.now(), dt=now-lastTick; lastTick=now;
+    if(!st||!st.clock||st.winner) return;
+    if(mode==='host'&&!(conn&&conn.open)) return;
+    if(mode==='guest'&&!(conn&&conn.open)) return;
+    if(mode==='solo'&&st.turn===2) return;   // Computer hat keine Uhr
+    const i=st.turn-1; st.times[i]=Math.max(0,st.times[i]-dt);
+    if(st.times[i]<=0&&mode!=='guest'){
+      const w=st.turn===1?2:1; st.winner=w; st.reason='time'; st.line=[]; st.scores[w-1]++;
+      if(mode==='host'&&conn&&conn.open) conn.send({t:'state',st,anim:-1});
+      render(); return;
+    }
+    renderClocks();
+  },200);
+
+  // ---------- Chat ----------
+  const QUICK=['👍 Gut gespielt!','😅 Oh nein!','🤔 Hmm …','😂','🔥 Wow!','⏰ Beeil dich!','🔁 Revanche?','🙈 Das war Glück','👏 Glückwunsch!','😎 Absicht!'];
+  let toastTimer=null;
+  function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('on'),4000); }
+  function addChat(name,text,mine){
+    const d=document.createElement('div'); d.className='msg '+(mine?'me':'other');
+    const b=document.createElement('b'); b.textContent=mine?'Du':name; d.appendChild(b);
+    d.appendChild(document.createTextNode(text));
+    const log=$('chatlog'); log.appendChild(d); log.scrollTop=log.scrollHeight;
+    if(!mine) toast(name+': '+text);
+  }
+  function sendChat(text){
+    text=String(text||'').trim().slice(0,200);
+    if(!text||mode==='solo'||!(conn&&conn.open)) return;
+    conn.send({t:'chat',text}); addChat(myName,text,true);
+  }
+  QUICK.forEach(q=>{ const b=document.createElement('button'); b.className='chip'; b.textContent=q; b.onclick=()=>sendChat(q); $('quick').appendChild(b); });
+  $('chatsend').onclick=()=>{ sendChat($('chatin').value); $('chatin').value=''; };
+  $('chatin').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('chatsend').click(); } });
 
   const saved=(()=>{try{return localStorage.getItem('vg4name')||''}catch(e){return ''}})();
   $('name').value=saved;
@@ -229,12 +348,15 @@
     $('pl2').classList.toggle('act',!st.winner&&st.turn===2);
     const s=$('status');
     if(st.winner===3) s.textContent='Unentschieden!';
+    else if(st.winner&&st.reason==='time') s.textContent=st.winner===me?'🎉 Du gewinnt – Zeit des Gegners abgelaufen!':'⏰ Deine Zeit ist abgelaufen';
     else if(st.winner) s.textContent=(st.winner===me?'🎉 Du hast gewonnen!':(mode==='solo'?'Der Computer gewinnt':'😮 '+st.names[st.winner-1]+' gewinnt'));
     else if(mode==='host'&&!(conn&&conn.open)) s.textContent='Mitspieler ist weg … warte auf Rückkehr';
     else s.textContent=st.turn===me?'Du bist dran!':(mode==='solo'?'Computer denkt …':st.names[st.turn-1]+' ist dran …');
     const over=!!st.winner;
     const rb=$('btnRematch'); rb.classList.toggle('hidden',!over);
-    $('gameInfo').textContent=mode==='solo'?'':'Spielcode: '+code;
+    $('gameInfo').textContent=(mode==='solo'?'':'Spielcode: '+code+' · ')+clockText(st.clock);
+    $('chat').classList.toggle('hidden',mode==='solo');
+    renderClocks();
   }
 
   // ---------- Züge ----------
@@ -254,7 +376,7 @@
   function rematch(){
     if(mode==='guest'){ if(conn&&conn.open) conn.send({t:'rematch'}); return; }
     const next=st.start===1?2:1;
-    st=newState(st.names,st.scores,next); render();
+    st=newState(st.names,st.scores,next,st.clock); render();
     if(mode==='host'&&conn&&conn.open) conn.send({t:'state',st,anim:-1});
     if(mode==='solo'&&st.turn===2) aiTimer=setTimeout(()=>doMove(aiMove(st),2),650);
   }
@@ -266,6 +388,7 @@
     try{conn&&conn.close()}catch(e){}
     try{peer&&peer.destroy()}catch(e){}
     conn=null;peer=null;st=null;mode=null;
+    $('chatlog').textContent='';
   }
   function backToLobby(msg){ cleanup(); show('lobby'); err(msg||''); history.replaceState(null,'',location.pathname); }
   $('btnLeave').onclick=()=>backToLobby();
@@ -295,15 +418,14 @@
     if(!m||typeof m!=='object') return;
     if(m.t==='hello'){
       const gname=String(m.name||'Mitspieler').slice(0,14);
-      if(!st||st.names[1]!==gname||!st.board.some(x=>x)){
-        // neues Spiel oder Rückkehr
-      }
       if(!st){
-        st=newState([myName,gname],[0,0],1);
+        st=newState([myName,gname],[0,0],1,myClock);
         mode='host'; me=1; show('game');
       } else { st.names[1]=gname; }
       render();
       conn.send({t:'state',st,anim:-1});
+    } else if(m.t==='chat'&&st){
+      addChat(st.names[1],String(m.text||'').slice(0,200),false);
     } else if(m.t==='move'&&st){
       doMove(Number(m.col),2);
     } else if(m.t==='rematch'&&st&&st.winner){
@@ -312,7 +434,8 @@
   }
 
   $('btnHost').onclick=()=>{
-    err(''); myName=getName(); mode='host'; me=1; st=null;
+    err(''); myName=getName(); mode='host'; me=1; st=null; myClock=getClock();
+    $('waitClock').textContent=clockText(myClock);
     startHost(0);
   };
 
@@ -329,6 +452,7 @@
       conn.on('data',m=>{
         if(!m||typeof m!=='object') return;
         if(m.t==='full'){ clearTimeout(to); fail('Dieses Spiel ist schon voll.'); return; }
+        if(m.t==='chat'&&st){ addChat(st.names[0],String(m.text||'').slice(0,200),false); return; }
         if(m.t==='state'){
           if(!done){done=true;clearTimeout(to);$('btnJoin').disabled=false;show('game');}
           animIdx=m.anim; st=m.st; render();
@@ -352,7 +476,7 @@
 
   $('btnSolo').onclick=()=>{
     err(''); myName=getName(); mode='solo'; me=1; code='';
-    st=newState([myName,'Computer'],[0,0],1); show('game'); render();
+    st=newState([myName,'Computer'],[0,0],1,getClock()); show('game'); render();
   };
 
   $('btnCopy').onclick=async()=>{
